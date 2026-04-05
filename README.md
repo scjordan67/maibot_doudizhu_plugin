@@ -1,0 +1,2 @@
+# maibot_doudizhu_plugin
+无聊的时候不妨拿麦麦玩斗地主
