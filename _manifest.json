@@ -1,0 +1,36 @@
+{
+  "manifest_version": 1,
+  "name": "斗地主",
+  "version": "1.0.0",
+  "description": "适配麦麦 Bot 的斗地主插件，支持完整牌型规则、叫/抢地主、炸弹翻倍与 AI 托管。逻辑参考自 kono-dada/doudizhu (mirai 版)。",
+  "author": {
+    "name": "Shao Chi"
+  },
+  "license": "MIT",
+  "host_application": {
+    "min_version": "1.0.0",
+    "max_version": "4.0.0"
+  },
+  "homepage_url": "https://github.com/kono-dada/doudizhu",
+  "repository_url": "https://github.com/kono-dada/doudizhu",
+  "keywords": ["doudizhu", "斗地主", "game", "card", "entertainment"],
+  "categories": ["Entertainment & Interaction"],
+  "default_locale": "zh-CN",
+  "plugin_info": {
+    "is_built_in": false,
+    "plugin_type": "general",
+    "components": [
+      {"type": "command", "name": "dou_create", "description": "创建一桌斗地主"},
+      {"type": "command", "name": "dou_join",   "description": "加入斗地主"},
+      {"type": "command", "name": "dou_leave",  "description": "下桌"},
+      {"type": "command", "name": "dou_start",  "description": "开牌"},
+      {"type": "command", "name": "dou_end",    "description": "强制结束"},
+      {"type": "command", "name": "dou_status", "description": "查看桌面"},
+      {"type": "command", "name": "dou_bid",    "description": "叫/抢地主"},
+      {"type": "command", "name": "dou_no_bid", "description": "不叫/过牌"},
+      {"type": "command", "name": "dou_play",   "description": "出牌"},
+      {"type": "command", "name": "dou_hand",   "description": "查看手牌"},
+      {"type": "command", "name": "dou_auto",   "description": "AI 托管"}
+    ]
+  }
+}
