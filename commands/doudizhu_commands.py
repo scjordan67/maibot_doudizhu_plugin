@@ -394,7 +394,14 @@ class HandCommand(BaseCommand):
         if not p:
             await _reply(self, "没找到你的手牌")
             return True, "no player", True
-        await _reply(self, _format_hand(p))
+        if ctx["is_group"]:
+            sent = await _send_private(p.user_id, _format_hand(p))
+            if sent:
+                await _reply(self, f"{p.nickname}，手牌已私聊发送，请查看～")
+            else:
+                await _reply(self, f"{p.nickname}，请先私聊我发 /手牌 绑定私聊后再查看手牌哦")
+        else:
+            await _reply(self, _format_hand(p))
         return True, "ok", True
 
 
