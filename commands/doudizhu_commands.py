@@ -18,7 +18,8 @@
 * ``/叫地主`` / ``/抢`` / ``/不叫``  —— 叫/抢地主阶段
 * ``/出牌 <牌面>``   —— 出牌（如 ``/出牌 10JQKA``）
 * ``/过`` / ``/要不起`` —— 不要
-* ``/托管``           —— 把自己切换为 AI 托管
+* ``/欢乐豆``         —— 查询自己的欢乐豆余额与胜率
+* ``/领豆子``         —— 余额不足时领取补助
 """
 
 from __future__ import annotations
@@ -30,13 +31,11 @@ from src.plugin_system.apis import send_api  # type: ignore
 
 from ..core import (
     Bomb,
-    GameSession,
     Phase,
     deserialize_cards,
-    find_combination,
     manager,
 )
-from ..core.ai import auto_play
+from ..core.beans import beans_mgr
 
 
 # ----------------------------------------------------------------------
@@ -172,13 +171,32 @@ class JoinGameCommand(BaseCommand):
         if not game:
             await _reply(self, "还没有人创建游戏哦，先发 /斗地主 创建")
             return True, "no game", True
+        # 欢乐豆入局检查（basic_bet=0 时跳过）
+        if game.basic_bet > 0 and ctx["user_id"]:
+            stats = beans_mgr.get(ctx["user_id"], ctx["nickname"])
+            if stats.beans < game.basic_bet:
+                await _reply(
+                    self,
+                    f"你的欢乐豆不足 {game.basic_bet} 豆，无法入局 😢\n"
+                    f"当前余额：{stats.beans} 豆，发 /领豆子 申请补助"
+                )
+                return True, "no beans", True
         ok = game.add_player(ctx["user_id"], ctx["nickname"])
         if not ok:
             await _reply(self, "人满了或者你已经在桌上啦")
         else:
             manager.bind_user(ctx["user_id"], ctx["stream_id"])
             names = "、".join(p.nickname for p in game.players)
-            await _reply(self, f"✅ {ctx['nickname']} 上桌成功\n当前玩家：{names}（{len(game.players)}/3）")
+            if game.basic_bet > 0 and ctx["user_id"]:
+                stats = beans_mgr.get(ctx["user_id"], ctx["nickname"])
+                suffix = f"（余额 {stats.beans} 豆）"
+            else:
+                suffix = ""
+            await _reply(
+                self,
+                f"✅ {ctx['nickname']} 上桌成功{suffix}\n"
+                f"当前玩家：{names}（{len(game.players)}/3）"
+            )
         return True, "join", True
 
 
@@ -364,7 +382,23 @@ class PlayCommand(BaseCommand):
         if player and 0 < len(player.hand) <= 2:
             lines.append(f"⚠️ {player.nickname} 只剩 {len(player.hand)} 张牌了！")
         if game.phase == Phase.FINISHED:
-            lines.append(game.settle_text())
+            summary = game.settle_summary()
+            if summary and game.basic_bet > 0:
+                # 有底注：用欢乐豆结算并输出豆子变化
+                settle_text = beans_mgr.settle(
+                    landlord_id=summary["landlord_id"],
+                    farmer_ids=summary["farmer_ids"],
+                    winner_is_landlord=summary["winner_is_landlord"],
+                    amount=summary["amount"],
+                    nicknames=summary["nicknames"],
+                )
+                lines.append(f"倍率：x{summary['magnification']}")
+                lines.append(settle_text)
+            elif summary:
+                # 无底注：仅报胜负，不动欢乐豆
+                winner = game.find_player(game.winner_id)
+                role = "地主" if winner.is_landlord else "农民"
+                lines.append(f"🎉 {winner.nickname}（{role}）获胜！（纯玩模式，不计欢乐豆）")
             manager.end_game(ctx["stream_id"] or game.group_stream_id)
         else:
             cur = game.players[game.current_index]
@@ -406,36 +440,48 @@ class HandCommand(BaseCommand):
 
 
 # ======================================================================
-# AI 托管
+# 欢乐豆
 # ======================================================================
-class AutoPlayCommand(BaseCommand):
-    command_name = "dou_auto"
-    command_description = "把自己的出牌切换为 AI 托管"
-    command_pattern = r"^/托管$"
+class BeansCommand(BaseCommand):
+    command_name = "dou_beans"
+    command_description = "查询欢乐豆余额与胜率"
+    command_pattern = r"^/欢乐豆$"
 
     async def execute(self) -> Tuple[bool, Optional[str], bool]:
         ctx = _ctx(self)
-        game = manager.game_of_user(ctx["user_id"]) if ctx["user_id"] else None
-        if not game:
-            await _reply(self, "你不在任何一桌斗地主里")
-            return True, "no game", True
-        p = game.find_player(ctx["user_id"])
-        if not p:
-            await _reply(self, "没找到你的信息")
-            return True, "no player", True
-        p.auto_play = True
-        await _reply(self, f"🤖 {p.nickname} 已进入 AI 托管模式（在轮到自己时系统会自动出牌）")
+        if not ctx["user_id"]:
+            await _reply(self, "无法识别你的身份，请稍后再试")
+            return True, "no uid", True
+        # 若当前所在桌为无底注模式，给出提示
+        game = manager.game_of_user(ctx["user_id"])
+        if game and game.basic_bet == 0:
+            await _reply(self, "当前桌是纯玩模式（basic_bet=0），不使用欢乐豆 🫘")
+            return True, "no bet", True
+        stats = beans_mgr.get(ctx["user_id"], ctx["nickname"])
+        rate = (
+            f"{stats.win_times}/{stats.game_times} "
+            f"({100 * stats.win_times // stats.game_times}%)"
+            if stats.game_times > 0 else "暂无记录"
+        )
+        await _reply(
+            self,
+            f"🫘 {ctx['nickname']} 的欢乐豆\n"
+            f"余额：{stats.beans} 豆\n"
+            f"胜率：{rate}",
+        )
+        return True, "ok", True
 
-        # 立即尝试托管代打一次
-        if game.phase == Phase.PLAY and game.players[game.current_index] is p:
-            choice = auto_play(p.hand, game.last_comb)
-            if choice is None:
-                ok, text = game.pass_turn(p.user_id)
-                await _reply(self, f"[托管] {text}")
-            else:
-                ok, text, comb = game.play_cards(p.user_id, choice)
-                await _reply(self, f"[托管] {text}")
-                if game.phase == Phase.FINISHED:
-                    await _reply(self, game.settle_text())
-                    manager.end_game(ctx["stream_id"] or game.group_stream_id)
-        return True, "auto", True
+
+class ClaimBeansCommand(BaseCommand):
+    command_name = "dou_claim"
+    command_description = "余额不足时领取欢乐豆补助"
+    command_pattern = r"^/领豆子$"
+
+    async def execute(self) -> Tuple[bool, Optional[str], bool]:
+        ctx = _ctx(self)
+        if not ctx["user_id"]:
+            await _reply(self, "无法识别你的身份，请稍后再试")
+            return True, "no uid", True
+        ok, text = beans_mgr.claim_subsidy(ctx["user_id"], ctx["nickname"])
+        await _reply(self, text)
+        return True, "ok", True

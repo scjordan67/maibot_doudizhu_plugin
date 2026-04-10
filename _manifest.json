@@ -30,7 +30,8 @@
       {"type": "command", "name": "dou_no_bid", "description": "不叫/过牌"},
       {"type": "command", "name": "dou_play",   "description": "出牌"},
       {"type": "command", "name": "dou_hand",   "description": "查看手牌"},
-      {"type": "command", "name": "dou_auto",   "description": "AI 托管"}
+      {"type": "command", "name": "dou_beans",  "description": "查询欢乐豆余额与胜率"},
+      {"type": "command", "name": "dou_claim",  "description": "领取欢乐豆补助"}
     ]
   }
 }

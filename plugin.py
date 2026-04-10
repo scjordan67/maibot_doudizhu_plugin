@@ -13,8 +13,8 @@
     /叫地主 /不叫 /抢
     /出牌 <牌面>   /过   /要不起
     /手牌 (建议私聊)
-    /托管
-* AI 发牌人：不作为玩家参赛，仅负责发牌、报幕、结算以及 ``/托管`` 后的代打。
+    /欢乐豆 /领豆子
+* AI 发牌人：不作为玩家参赛，仅负责发牌、报幕与结算。
 * 私聊缓存：玩家先在私聊里发一次 ``/手牌``，插件即可在对局中把手牌私发给他。
 
 作者：Shao Chi （基于 kono-dada/doudizhu 逻辑移植）
@@ -26,8 +26,9 @@ from src.plugin_system import BasePlugin, ComponentInfo, register_plugin  # type
 from src.plugin_system.base.config_types import ConfigField  # type: ignore
 
 from .commands.doudizhu_commands import (
-    AutoPlayCommand,
+    BeansCommand,
     BidCommand,
+    ClaimBeansCommand,
     CreateGameCommand,
     EndGameCommand,
     HandCommand,
@@ -62,14 +63,13 @@ class DoudizhuPlugin(BasePlugin):
         "game": {
             "basic_bet": ConfigField(
                 type=int, default=200,
-                description="底分（结算时 = 底分 × 倍率）",
+                description="底分（结算时 = 底分 × 倍率）。设为 0 则关闭欢乐豆系统，纯玩不计分",
             ),
             "private_hand_required": ConfigField(
                 type=bool, default=True,
                 description="是否要求玩家先私聊 /手牌 以绑定私聊流",
             ),
         },
-        "ai": ConfigField(type=dict, default={}, description="AI 托管扩展配置"),
     }
 
     def get_plugin_components(self) -> List[Tuple[ComponentInfo, Type]]:
@@ -84,5 +84,6 @@ class DoudizhuPlugin(BasePlugin):
             (NoBidCommand.get_command_info(), NoBidCommand),
             (PlayCommand.get_command_info(), PlayCommand),
             (HandCommand.get_command_info(), HandCommand),
-            (AutoPlayCommand.get_command_info(), AutoPlayCommand),
+            (BeansCommand.get_command_info(), BeansCommand),
+            (ClaimBeansCommand.get_command_info(), ClaimBeansCommand),
         ]

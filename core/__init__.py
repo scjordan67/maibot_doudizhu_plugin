@@ -17,6 +17,7 @@ from .combination import (
 )
 from .game import GameSession, Phase, Player
 from .session_manager import manager
+from .beans import beans_mgr, BeansManager, INITIAL_BEANS, SUBSIDY_THRESHOLD
 
 __all__ = [
     "Card", "CardSet", "HandCards", "deserialize_cards",
@@ -26,4 +27,5 @@ __all__ = [
     "find_combination", "can_beat",
     "GameSession", "Phase", "Player",
     "manager",
+    "beans_mgr", "BeansManager", "INITIAL_BEANS", "SUBSIDY_THRESHOLD",
 ]

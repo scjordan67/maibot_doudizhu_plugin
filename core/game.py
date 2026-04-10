@@ -2,12 +2,12 @@
 斗地主游戏状态机
 ================
 
-一个 ``GameSession`` 代表一张 “牌桌”（一个群一个游戏）。
+一个 ``GameSession`` 代表一张 "牌桌"（一个群一个游戏）。
 相对 mirai 原版做了重要调整：
 
 * 无事件订阅循环，所有交互都由 ``Command`` 组件 push 事件到本对象；
-* AI 只做 **发牌人 / 解说 / 托管**，不是玩家；
-* 超时 / 托管 由外部调度器（``asyncio.create_task`` + 状态迁移）触发。
+* AI 只做 **发牌人 / 裁判**，不是玩家，也不代打；
+* 结算数据通过 ``settle_summary()`` 交给上层，欢乐豆逻辑在 Command 层处理。
 """
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ import random
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Callable, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from .card import Card, CardSet, HandCards
-from .combination import Bomb, Combination, NOT_A_COMBINATION, NotACombination, can_beat, find_combination
+from .combination import Bomb, Combination, NotACombination, can_beat, find_combination
 
 
 class Phase(str, Enum):
@@ -36,7 +36,6 @@ class Player:
     stream_id: Optional[str] = None  # 私聊 stream，用来私发手牌
     hand: HandCards = field(default_factory=HandCards)
     is_landlord: bool = False
-    auto_play: bool = False  # 是否进入 AI 托管
 
     def __str__(self):
         return self.nickname or self.user_id
@@ -51,7 +50,7 @@ class GameSession:
     di_zhu_pai: CardSet = field(default_factory=CardSet)
     landlord_index: int = -1          # players 中的下标
     current_index: int = 0            # 轮到谁出牌 / 叫地主
-    last_comb: Combination = NOT_A_COMBINATION
+    last_comb: Combination = field(default_factory=NotACombination)
     last_cards: CardSet = field(default_factory=CardSet)
     last_player_index: int = -1        # 最近一次成功出牌的玩家
     magnification: int = 1             # 倍数（炸弹翻倍）
@@ -189,26 +188,24 @@ class GameSession:
         self.current_index = (self.current_index + 1) % 3
         # 如果轮回到最近出牌者，清空牌面进入自由出牌
         if self.current_index == self.last_player_index:
-            self.last_comb = NOT_A_COMBINATION
+            self.last_comb = NotACombination()
             self.last_cards = CardSet()
         return True, f"{name} 选择不出"
 
     # ------------------------------------------------------------------
-    # 结算
+    # 结算（纯文本，不含欢乐豆结算；欢乐豆由 Command 层调用 beans_mgr.settle）
     # ------------------------------------------------------------------
-    def settle_text(self) -> str:
-        if self.phase != Phase.FINISHED or not self.winner_id:
-            return ""
-        winner = self.find_player(self.winner_id)
-        if not winner:
-            return ""
-        amount = self.basic_bet * self.magnification
-        if winner.is_landlord:
-            return (f"地主 {winner.nickname} 获胜！\n"
-                    f"地主赢得 {amount * 2} 分，两位农民各输 {amount} 分\n"
-                    f"倍率：x{self.magnification}")
-        else:
-            landlord = self.players[self.landlord_index]
-            return (f"农民胜利！\n"
-                    f"两位农民各赢 {amount} 分，地主 {landlord.nickname} 输掉 {amount * 2} 分\n"
-                    f"倍率：x{self.magnification}")
+    def settle_summary(self) -> dict:
+        """返回结算数据供上层使用：winner_is_landlord / landlord_id / farmer_ids / amount。"""
+        if self.phase != Phase.FINISHED or not self.winner_id or self.landlord_index < 0:
+            return {}
+        landlord = self.players[self.landlord_index]
+        farmers = [p for p in self.players if not p.is_landlord]
+        return {
+            "winner_is_landlord": self.find_player(self.winner_id).is_landlord,
+            "landlord_id": landlord.user_id,
+            "farmer_ids": [p.user_id for p in farmers],
+            "amount": self.basic_bet * self.magnification,
+            "magnification": self.magnification,
+            "nicknames": {p.user_id: p.nickname for p in self.players},
+        }
